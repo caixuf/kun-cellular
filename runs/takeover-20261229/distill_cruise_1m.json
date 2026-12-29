@@ -1,0 +1,8 @@
+{
+  "experiment":"learnable teacher distillation",
+  "task":"cruise","teacher":"checkpoints/zoo_cruise.bin",
+  "generated_at":"20261229",
+  "blocks":10,"cells":1000000,"active_cells":100000,"active_pct":10.000000,
+  "teacher_sr":1.000000,"champion_sr":1.000000,"agent_sr":1.000000,"delta":0.000000,
+  "gate":{"DISTILL":"PASS"}
+}

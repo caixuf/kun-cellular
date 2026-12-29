@@ -8,7 +8,7 @@
 
 > 基于冯·诺依曼自复制自动机理论、28 种算存一体原子动力学原语与 Kahn 拓扑排序编译器的**软件定义硅基细胞计算框架（Software-Defined Silicon Cellular Computer, SDSCC）**。
 >
-> 核心价值：~11,000 行纯 C/C++ 底座，零动态堆分配（Zero-GC），确定性实时推演，支持在小规模控制任务上通过演化算法得到可运行智能体。
+> 核心价值：include/kun/cellular 实测 20,432 行 C/C++ 底座（2026-12-29 wc -l），零动态堆分配（Zero-GC），确定性实时推演，支持在小规模控制任务上通过演化算法得到可运行智能体。
 
 ---
 
@@ -40,6 +40,15 @@
 
 ---
 
+## 接手实测（2026-12-29，家里 WSL 真跑）
+
+- 构建：Release 全量构建 PASS（16 核）；本机无 sqlite3 头文件时 test_the_chain 编译失败（KUN_BUILD_KNOWLEDGE=OFF 未隔离该依赖，待修）。
+- CTest：111/111 PASS（串行复核延迟假红）。
+- 修复：`train_from_teacher`/`bench_block_bptt` 原误置 CUDA 条件块内，无 CUDA 机器编不出，已移出（纯 CPU 工具）。
+- 蒸馏小尺度（10 blocks×100k=1M，topk=1，active 10%，100 held-out ep，JSON 在 `runs/takeover-20261229/`）：cruise teacher 1.00→agent 1.00 PASS；thermal 1.00→0.95 PASS（旧 200M/1% 为 0.35 FAIL，active 比例是关键变量）；rocket 0.84→0.48 FAIL（旧 0.05，有进步未达标，非线性头仍欠）。
+- S2-c BPTT 小尺度：100k cells block，active 1000（1%），tape 4.8MB，inactive grad 掩码后 0，PASS（`runs/takeover-20261229/s2c_bptt_100k.json`）；不宣称 1B。
+- ADAS 三档（仓内 JSON 重算，CTE 越小越好，16 场景）：原始 7W/9L、复现 5W/11L、tuned 9W/7L；≥12W/4L 未达，引用须注明档位。
+
 ## 机制战役结果（2026-11-23）
 
 总报告：[`docs/handoff/2026-11-23-mechanism-campaign-report.md`](docs/handoff/2026-11-23-mechanism-campaign-report.md)
@@ -52,7 +61,7 @@
 | E-C v2 组合（4-way） | **PASS** | full 100% vs best single 62.9% |
 | E-D Best-of-N | FAIL | 1 步 oracle 只 +2pp |
 | S1 1M 主干 | BLOCKED | 1M/8k 不是训练主干；ADAS 仅 maglev −4pp |
-| **S1 三任务（100ep）** | **PASS** | 200M 共享储层，top-1 1% active，maze 98/97、cartpole 100/100、maglev 100/98 |
+| **S1 三任务（100ep）** | ⚠️ 待复现宣称 | 200M 共享储层，top-1 1% active，maze 98/97、cartpole 100/100、maglev 100/98；评测 JSON 不在仓（runs/ 仅 ADAS），复跑出 JSON 前不作 PASS 引用（2026-12-29 接手降格） |
 | **S1-A0** 1M/10M 储层 agent | **PASS（Maze）** | 1M/10M 细胞 + 138 参数读出，Maze 95% = 冠军；随机 100M 不稳定 |
 | **S2** 条件计算 MoE | **PASS** | 10M 总参数，top-1 1% active，Maze 95% = 全量 |
 | **S2-c** conditional BPTT | ⚠️ 机制冒烟 PASS | 梯度掩码 + 有界 tape；1B 全尺度未做 |
@@ -60,13 +69,13 @@
 
 - **规模线**：1M/10M agent PASS；S2 10M/1% PASS；S3 100M/1% PASS；S4 1B/1% 流式 PASS；
 - **机制线**：E-B v2 延迟泛化 PASS；E-C v2 组合 PASS；E-D FAIL（短视 verifier）；
-- CTest：**113/113 PASS**（GPU 缺依赖返回 77 SKIP）。
+- CTest：**111/111 PASS**（2026-12-29 家里 WSL Release 全量真跑；并行负载下 test_flow_seed_ablation 延迟断言曾假红，串行复跑 PASS。旧 113/114 口径作废）。
 
 ---
 
 ## 一、真实工程资产
 
-### 1. C/C++ 核心底座（~11,000 行，可复现）
+### 1. C/C++ 核心底座（include/kun/cellular 实测 20,432 行，可复现）
 
 | 模块 | 文件 | 说明 |
 | :--- | :--- | :--- |
@@ -167,7 +176,7 @@
 
 ```
 kun-cellular/
-├── include/kun/cellular/          # C/C++ 核心底座（~11,000 行）
+├── include/kun/cellular/          # C/C++ 核心底座（实测 20,432 行）
 │   ├── cellular_genome.hpp        # 28 原语 + BIBO 稳定性判定器
 │   ├── sdsc_binary_runtime.h      # SDSC-BIN v2 零拷贝 mmap 运行时
 │   ├── sdsc_cortex.h              # 基础自动驾驶皮层（Zero-GC）
@@ -179,7 +188,7 @@ kun-cellular/
 │   ├── adas_cortex_champion_stadium.bin   # 观测台默认学生档 10W/6L
 │   └── domain_zoo_report.json             # 12 任务控制动物园报告
 ├── tools/                         # 演化工具链与后端网关
-├── tests/                         # 当前注册 114 个 CTest（以 `ctest -N` 为准；GPU 用例缺依赖时返回 77 SKIP）
+├── tests/                         # 当前注册 111 个 CTest（2026-12-29 实测）（以 `ctest -N` 为准；GPU 用例缺依赖时返回 77 SKIP）
 └── runs/                          # 基准数据（含完整 ADAS 10-seed 结果）
     └── adas_champion_vs_stanley_seeds1-10_tuned_20260911.json  # L3 当前 9W/7L
 ```
@@ -204,7 +213,7 @@ bash tools/run_observatory.sh
 ## 七、项目定位
 
 **KunCellular 是什么：**
-- 约 11,000 行 C/C++ 演化计算底座，28 种动力学原语构成的通用算存一体框架
+- include/kun/cellular 实测 20,432 行 C/C++ 演化计算底座，28 种动力学原语构成的通用算存一体框架
 - 在玩具级控制任务（CartPole、迷宫、流体阻尼、定速巡航）上，演化算法可在数秒内得到小规模（8~40 细胞）的可用控制器
 - ADAS L3 锁档在 16 场景中对 Stanley **9 胜 / 7 负**；观测台体育场学生档是另一把锁（10W/6L 叙事），部分弯道具备竞争力
 - 适合研究"极小神经元数量下非冯·诺依曼动力学"的教学/实验平台
