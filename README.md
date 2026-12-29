@@ -161,6 +161,9 @@
 
 - **斗地主对战 (`frontend/doudizhu.html`)**：标准三人斗地主规则界面，支持人机对战与 AI 全自动观战。挂载 82 细胞候选打分生命体（C++ 真前向）；天梯 57.0% 为简化合成环境对教师配对结果（McNemar p=0.13 统计持平），不构成真实斗地主 AI 能力宣称。
 - **3D 细胞观测台 (`frontend/cellular.html`)**：WebGL 实时渲染细胞微柱网络，LOD 动态调度。
+
+  ![观测台真截图 2026-12-29](docs/assets/observatory-cellular-20261229.png)
+
 - **自动驾驶仿真 (`frontend/vehicle.html`)**：默认体育场公路 + 学生档 `adas_cortex_champion_stadium.bin`（真前向；叙事 10W/6L，p95 CTE 0.145 m）。L3 锁档 9W/7L 是另一份 bin，不在本页默认加载。
 - **迷宫脱困 (`frontend/maze.html`)**：11 细胞 `maze_navigation_champion` 真前向避障演示（测地方位冷评 96/100）。
 - **硅基天籁钢琴 (`frontend/music.html`)**：WebAudio 物理建模钢琴音色 + SDSC-BIN v2 权重浏览器内推演（**玩具级声光演示**；权重 = 随机初始化 + 高斯变异，不构成"音乐智能"宣称）。
