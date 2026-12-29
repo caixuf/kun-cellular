@@ -1,0 +1,9 @@
+{
+  "experiment":"learnable teacher distillation",
+  "task":"maglev","teacher":"checkpoints/zoo_maglev.bin",
+  "generated_at":"20261229",
+  "blocks":100,"cells":200000000,"active_cells":2000000,"active_pct":1.000000,
+  "teacher_sr":1.000000,"champion_sr":0.980000,"agent_sr":1.000000,"delta":0.020000,
+  "combiner":"linear","combiner_topk":1,"mlp_hidden":0,
+  "gate":{"DISTILL":"PASS"}
+}
