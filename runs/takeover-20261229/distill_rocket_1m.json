@@ -1,0 +1,8 @@
+{
+  "experiment":"learnable teacher distillation",
+  "task":"rocket","teacher":"checkpoints/zoo_rocket_hover.bin",
+  "generated_at":"20261229",
+  "blocks":10,"cells":1000000,"active_cells":100000,"active_pct":10.000000,
+  "teacher_sr":0.840000,"champion_sr":0.840000,"agent_sr":0.480000,"delta":-0.360000,
+  "gate":{"DISTILL":"FAIL"}
+}

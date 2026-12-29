@@ -1,0 +1,12 @@
+{
+  "experiment":"S2-c block conditional BPTT with segment checkpointing",
+  "generated_at":"20261229",
+  "commit":"unknown",
+  "block":"/tmp/kun-distill-1m/block_0000.bin",
+  "cells":100000,"synapses":46408,"active_cells":1000,
+  "steps":8,"segment_len":2,"segments":4,
+  "tape_window_bytes":4800000,"full_sequence_bytes":19200000,
+  "inactive_gain_abs_before_mask":0.030175,"inactive_syn_abs_before_mask":0.884473,"masked_inactive_gain_abs":0.000000,"masked_inactive_syn_abs":0.000000,"active_syn_abs_after_mask":0.178701,
+  "load_ms":858.684075,"bptt_ms":129.310476,"max_loss":0.069349,
+  "gate":{"S2C_BLOCK":"PASS"}
+}

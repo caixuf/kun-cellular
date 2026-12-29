@@ -404,16 +404,15 @@ if(CUDA_HEADER_PATH AND CUDA_DRIVER_LIB AND NVRTC_LIB)
     target_include_directories(train_moe_agent_1b_3task PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CUDA_HEADER_PATH})
     target_link_libraries(train_moe_agent_1b_3task PRIVATE kun_cellular ${CUDA_DRIVER_LIB} ${NVRTC_LIB} Threads::Threads m)
 
-    # S2-c: 2M block conditional BPTT + segment checkpointing
-    add_executable(bench_block_bptt "${CMAKE_CURRENT_SOURCE_DIR}/tools/bench_block_bptt.cpp")
-    target_include_directories(bench_block_bptt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(bench_block_bptt PRIVATE kun_cellular Threads::Threads m)
-
-    # 可学习架构：新任务 = task adapter + teacher + 启动训练
-    add_executable(train_from_teacher "${CMAKE_CURRENT_SOURCE_DIR}/tools/train_from_teacher.cpp")
-    target_include_directories(train_from_teacher PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(train_from_teacher PRIVATE kun_cellular Threads::Threads m)
 endif()
+
+# S2-c / 可学习架构：纯 CPU 工具，不依赖 CUDA（2026-12-29 接手修复：原误置 CUDA 条件块内，无 CUDA 机器编不出）
+add_executable(bench_block_bptt "${CMAKE_CURRENT_SOURCE_DIR}/tools/bench_block_bptt.cpp")
+target_include_directories(bench_block_bptt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(bench_block_bptt PRIVATE kun_cellular Threads::Threads m)
+add_executable(train_from_teacher "${CMAKE_CURRENT_SOURCE_DIR}/tools/train_from_teacher.cpp")
+target_include_directories(train_from_teacher PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(train_from_teacher PRIVATE kun_cellular Threads::Threads m)
 
 # 4. 构建纯 C11 硬件级通用运行时动态共享库 (C-ABI Shared Library for ctypes / Python Binding)
 add_library(kun_cellular_runtime SHARED
