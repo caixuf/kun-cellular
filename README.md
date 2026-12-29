@@ -42,10 +42,10 @@
 
 ## 接手实测（2026-12-29，家里 WSL 真跑）
 
-- 构建：Release 全量构建 PASS（16 核）；本机无 sqlite3 头文件时 test_the_chain 编译失败（KUN_BUILD_KNOWLEDGE=OFF 未隔离该依赖，待修）。
+- 构建：Release 全量构建 PASS（16 核）；本机无 sqlite3 头文件时 test_the_chain 编译失败（第二批已修：缺 SQLite3/OpenSSL 时知识层 target 自动跳过，核心构建不拖垮，OFF 与默认 ON 两种配置均实测 configure+构建通过）。
 - CTest：111/111 PASS（串行复核延迟假红）。
 - 修复：`train_from_teacher`/`bench_block_bptt` 原误置 CUDA 条件块内，无 CUDA 机器编不出，已移出（纯 CPU 工具）。
-- 蒸馏小尺度（10 blocks×100k=1M，topk=1，active 10%，100 held-out ep，JSON 在 `runs/takeover-20261229/`）：cruise teacher 1.00→agent 1.00 PASS；thermal 1.00→0.95 PASS（旧 200M/1% 为 0.35 FAIL，active 比例是关键变量）；rocket 0.84→0.48 FAIL（旧 0.05，有进步未达标，非线性头仍欠）。
+- 蒸馏小尺度（10 blocks×100k=1M，topk=1，active 10%，100 held-out ep，JSON 在 `runs/takeover-20261229/`）：cruise teacher 1.00→agent 1.00 PASS；thermal 1.00→0.95 PASS（旧 200M/1% 为 0.35 FAIL，active 比例是关键变量）；rocket 线性 combiner 0.84→0.48 FAIL；第二批 MLP 非线性头（`--combiner mlp`，hidden 32）0.84→0.84 PASS，200 held-out ep 复核 agent 0.835 vs champion 0.845 PASS；thermal MLP 0.95 PASS 不回归。
 - S2-c BPTT 小尺度：100k cells block，active 1000（1%），tape 4.8MB，inactive grad 掩码后 0，PASS（`runs/takeover-20261229/s2c_bptt_100k.json`）；不宣称 1B。
 - ADAS 三档（仓内 JSON 重算，CTE 越小越好，16 场景）：原始 7W/9L、复现 5W/11L、tuned 9W/7L；≥12W/4L 未达，引用须注明档位。
 
@@ -61,7 +61,7 @@
 | E-C v2 组合（4-way） | **PASS** | full 100% vs best single 62.9% |
 | E-D Best-of-N | FAIL | 1 步 oracle 只 +2pp |
 | S1 1M 主干 | BLOCKED | 1M/8k 不是训练主干；ADAS 仅 maglev −4pp |
-| **S1 三任务（100ep）** | ⚠️ 待复现宣称 | 200M 共享储层，top-1 1% active，maze 98/97、cartpole 100/100、maglev 100/98；评测 JSON 不在仓（runs/ 仅 ADAS），复跑出 JSON 前不作 PASS 引用（2026-12-29 接手降格） |
+| **S1 三任务（100ep）** | ✅ PASS（2026-12-29 家里 WSL 真复跑） | 100 blocks×2M cells/6M syns=200M 共享储层，top-1 1% active，combiner-topk=1 线性头；maze agent 0.98 vs champion 0.97、cartpole 1.00/1.00、maglev 1.00/0.98，JSON 在 `runs/takeover-20261229/distill_*_200m_c1.json`。注：旧 handoff 命令 `--cells 200000` 是笔误口径（靠预存 2M block 文件），真复跑用 `--cells 2000000 --syns 6000000` 全新生成 block |
 | **S1-A0** 1M/10M 储层 agent | **PASS（Maze）** | 1M/10M 细胞 + 138 参数读出，Maze 95% = 冠军；随机 100M 不稳定 |
 | **S2** 条件计算 MoE | **PASS** | 10M 总参数，top-1 1% active，Maze 95% = 全量 |
 | **S2-c** conditional BPTT | ⚠️ 机制冒烟 PASS | 梯度掩码 + 有界 tape；1B 全尺度未做 |
@@ -161,6 +161,9 @@
 
 - **斗地主对战 (`frontend/doudizhu.html`)**：标准三人斗地主规则界面，支持人机对战与 AI 全自动观战。挂载 82 细胞候选打分生命体（C++ 真前向）；天梯 57.0% 为简化合成环境对教师配对结果（McNemar p=0.13 统计持平），不构成真实斗地主 AI 能力宣称。
 - **3D 细胞观测台 (`frontend/cellular.html`)**：WebGL 实时渲染细胞微柱网络，LOD 动态调度。
+
+  ![观测台真截图 2026-12-29](docs/assets/observatory-cellular-20261229.png)
+
 - **自动驾驶仿真 (`frontend/vehicle.html`)**：默认体育场公路 + 学生档 `adas_cortex_champion_stadium.bin`（真前向；叙事 10W/6L，p95 CTE 0.145 m）。L3 锁档 9W/7L 是另一份 bin，不在本页默认加载。
 - **迷宫脱困 (`frontend/maze.html`)**：11 细胞 `maze_navigation_champion` 真前向避障演示（测地方位冷评 96/100）。
 - **硅基天籁钢琴 (`frontend/music.html`)**：WebAudio 物理建模钢琴音色 + SDSC-BIN v2 权重浏览器内推演（**玩具级声光演示**；权重 = 随机初始化 + 高斯变异，不构成"音乐智能"宣称）。

@@ -128,14 +128,111 @@ struct BlockMeta {
 
 struct Combiner {
     int dim{0};
+    int hidden{0};  // 0 = linear ridge head; >0 = MLP head (tanh)
     std::vector<double> mean, std, w;
+    // MLP params: w1[hidden*dim], b1[hidden], w2[2*hidden], b2[2]
+    std::vector<double> w1, b1, w2, b2;
     void init(int d) { dim = d; mean.assign(d, 0); std.assign(d, 0); w.assign((d + 1) * 2, 0); }
     double out(const double* x, int j) const {
+        if (hidden > 0) {
+            double s = b2[j];
+            for (int h = 0; h < hidden; ++h) {
+                double a = b1[h];
+                for (int i = 0; i < dim; ++i)
+                    a += w1[h * dim + i] * (x[i] - mean[i]) / (std[i] + 1e-6);
+                s += w2[j * hidden + h] * std::tanh(a);
+            }
+            return s;
+        }
         double s = w[dim * 2 + j];
         for (int i = 0; i < dim; ++i) s += w[i * 2 + j] * (x[i] - mean[i]) / (std[i] + 1e-6);
         return s;
     }
 };
+
+// Train MLP combiner head with Adam on standardized features (deterministic seed).
+static void train_mlp(Combiner& comb, const std::vector<std::vector<double>>& feats,
+                      const std::vector<Sample>& samples, int hidden, int epochs,
+                      double lr, double wd) {
+    const int F = comb.dim;
+    comb.hidden = hidden;
+    std::mt19937 rng(20261229u);
+    std::normal_distribution<double> nd(0.0, 1.0);
+    comb.w1.assign(hidden * F, 0.0);
+    comb.b1.assign(hidden, 0.0);
+    comb.w2.assign(2 * hidden, 0.0);
+    comb.b2.assign(2, 0.0);
+    const double s1 = std::sqrt(2.0 / (F + hidden));
+    const double s2 = std::sqrt(2.0 / (hidden + 2));
+    for (auto& v : comb.w1) v = nd(rng) * s1;
+    for (auto& v : comb.w2) v = nd(rng) * s2;
+    // standardized design matrix + targets
+    const size_t N = feats.size();
+    std::vector<std::vector<double>> X(N, std::vector<double>(F));
+    for (size_t k = 0; k < N; ++k)
+        for (int i = 0; i < F; ++i) X[k][i] = (feats[k][i] - comb.mean[i]) / (comb.std[i] + 1e-6);
+    auto adam = [](std::vector<double>& p, std::vector<double>& m, std::vector<double>& v,
+                   const std::vector<double>& g, double lr_, int t) {
+        const double b1_ = 0.9, b2_ = 0.999, eps = 1e-8;
+        const double bc1 = 1.0 - std::pow(b1_, t), bc2 = 1.0 - std::pow(b2_, t);
+        for (size_t i = 0; i < p.size(); ++i) {
+            m[i] = b1_ * m[i] + (1 - b1_) * g[i];
+            v[i] = b2_ * v[i] + (1 - b2_) * g[i] * g[i];
+            p[i] -= lr_ * (m[i] / bc1) / (std::sqrt(v[i] / bc2) + eps);
+        }
+    };
+    std::vector<double> mw1(comb.w1.size(), 0), vw1(comb.w1.size(), 0);
+    std::vector<double> mb1(hidden, 0), vb1(hidden, 0);
+    std::vector<double> mw2(comb.w2.size(), 0), vw2(comb.w2.size(), 0);
+    std::vector<double> mb2(2, 0), vb2(2, 0);
+    std::vector<size_t> order(N);
+    for (size_t k = 0; k < N; ++k) order[k] = k;
+    const int kBatch = 256;
+    int step = 0;
+    for (int ep = 0; ep < epochs; ++ep) {
+        std::shuffle(order.begin(), order.end(), rng);
+        double loss = 0.0;
+        for (size_t bs = 0; bs < N; bs += kBatch) {
+            const size_t be = std::min(N, bs + kBatch);
+            std::vector<double> gw1(comb.w1.size(), 0), gb1(hidden, 0);
+            std::vector<double> gw2(comb.w2.size(), 0), gb2(2, 0);
+            for (size_t oi = bs; oi < be; ++oi) {
+                const size_t k = order[oi];
+                double hact[256];
+                for (int h = 0; h < hidden; ++h) {
+                    double a = comb.b1[h];
+                    for (int i = 0; i < F; ++i) a += comb.w1[h * F + i] * X[k][i];
+                    hact[h] = std::tanh(a);
+                }
+                const double y[2] = {samples[k].a0, samples[k].a1};
+                double dy[2];
+                for (int j = 0; j < 2; ++j) {
+                    double s = comb.b2[j];
+                    for (int h = 0; h < hidden; ++h) s += comb.w2[j * hidden + h] * hact[h];
+                    dy[j] = 2.0 * (s - y[j]) / static_cast<double>(be - bs);
+                    loss += (s - y[j]) * (s - y[j]);
+                    gb2[j] += dy[j];
+                    for (int h = 0; h < hidden; ++h) gw2[j * hidden + h] += dy[j] * hact[h];
+                }
+                for (int h = 0; h < hidden; ++h) {
+                    const double dh = (dy[0] * comb.w2[h] + dy[1] * comb.w2[hidden + h]) *
+                                      (1.0 - hact[h] * hact[h]);
+                    gb1[h] += dh;
+                    for (int i = 0; i < F; ++i) gw1[h * F + i] += dh * X[k][i];
+                }
+            }
+            for (size_t i = 0; i < gw1.size(); ++i) gw1[i] += wd * comb.w1[i];
+            for (size_t i = 0; i < gw2.size(); ++i) gw2[i] += wd * comb.w2[i];
+            ++step;
+            adam(comb.w1, mw1, vw1, gw1, lr, step);
+            adam(comb.b1, mb1, vb1, gb1, lr, step);
+            adam(comb.w2, mw2, vw2, gw2, lr, step);
+            adam(comb.b2, mb2, vb2, gb2, lr, step);
+        }
+        if (ep % 20 == 0 || ep == epochs - 1)
+            std::cout << "  mlp epoch " << ep << " mse=" << loss / (2.0 * N) << "\n";
+    }
+}
 
 static std::string today() {
     std::time_t t = std::time(nullptr);
@@ -394,6 +491,11 @@ int main(int argc, char** argv) {
     int eval_episodes = 100;
     int topk = 1;
     int combiner_topk = 5;
+    std::string combiner_kind = "linear";
+    int mlp_hidden = 32;
+    int mlp_epochs = 120;
+    double mlp_lr = 3e-3;
+    double mlp_wd = 1e-4;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         auto next = [&]() -> std::string { return (i + 1 < argc) ? argv[++i] : ""; };
@@ -407,10 +509,16 @@ int main(int argc, char** argv) {
         else if (a == "--eval-episodes") eval_episodes = std::stoi(next());
         else if (a == "--topk") topk = std::stoi(next());
         else if (a == "--combiner-topk") combiner_topk = std::stoi(next());
+        else if (a == "--combiner") combiner_kind = next();
+        else if (a == "--mlp-hidden") mlp_hidden = std::stoi(next());
+        else if (a == "--mlp-epochs") mlp_epochs = std::stoi(next());
+        else if (a == "--mlp-lr") mlp_lr = std::stod(next());
+        else if (a == "--mlp-wd") mlp_wd = std::stod(next());
         else if (a == "--help") {
             std::cout << "usage: train_from_teacher --task <name> [--blocks 100] [--cells 100000] "
                          "[--syns 300000] [--teacher-episodes 100] [--eval-episodes 100] "
-                         "[--topk 1] [--combiner-topk 5] [--out path]\n";
+                         "[--topk 1] [--combiner-topk 5] [--combiner linear|mlp] "
+                         "[--mlp-hidden 32] [--mlp-epochs 120] [--out path]\n";
             return 0;
         }
     }
@@ -520,7 +628,9 @@ int main(int argc, char** argv) {
         comb.mean[i] *= inv;
         comb.std[i] = std::sqrt(std::max(0.0, sq[i] * inv - comb.mean[i] * comb.mean[i])) + 1e-6;
     }
-    {
+    if (combiner_kind == "mlp") {
+        train_mlp(comb, feats, samples, mlp_hidden, mlp_epochs, mlp_lr, mlp_wd);
+    } else {
         const int N = F + 1;
         std::vector<double> A(N * N, 0.0), B(N * 2, 0.0);
         for (size_t k = 0; k < feats.size(); ++k) {
@@ -558,6 +668,8 @@ int main(int argc, char** argv) {
        << ",\"active_pct\":" << (100.0 * topk / blocks) << ",\n";
     os << "  \"teacher_sr\":" << teacher_sr << ",\"champion_sr\":" << champ_sr
        << ",\"agent_sr\":" << agent_sr << ",\"delta\":" << (agent_sr - champ_sr) << ",\n";
+    os << "  \"combiner\":\"" << combiner_kind << "\",\"combiner_topk\":" << combiner_topk
+       << ",\"mlp_hidden\":" << (combiner_kind == "mlp" ? mlp_hidden : 0) << ",\n";
     os << "  \"gate\":{\"DISTILL\":\"" << (pass ? "PASS" : "FAIL") << "\"}\n}\n";
     os.close();
 

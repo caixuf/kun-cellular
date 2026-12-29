@@ -1,0 +1,9 @@
+{
+  "experiment":"learnable teacher distillation",
+  "task":"maze","teacher":"checkpoints/maze_navigation_champion.bin",
+  "generated_at":"20261229",
+  "blocks":100,"cells":200000000,"active_cells":2000000,"active_pct":1.000000,
+  "teacher_sr":0.930000,"champion_sr":0.970000,"agent_sr":0.980000,"delta":0.010000,
+  "combiner":"linear","combiner_topk":1,"mlp_hidden":0,
+  "gate":{"DISTILL":"PASS"}
+}

@@ -22,11 +22,23 @@ endif()
 
 find_package(Threads REQUIRED)
 option(KUN_BUILD_KNOWLEDGE "Build peripheral R8 native knowledge library and experiment" ON)
+# Knowledge layer is peripheral: missing SQLite3/OpenSSL must degrade to
+# "knowledge targets skipped", never break configure/build of the core.
+set(KUN_KNOWLEDGE_AVAILABLE OFF)
 if(KUN_BUILD_KNOWLEDGE)
-    find_package(SQLite3 REQUIRED)
-    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
-    add_library(kun_knowledge INTERFACE)
-    target_link_libraries(kun_knowledge INTERFACE SQLite::SQLite3 OpenSSL::Crypto)
+    find_package(SQLite3)
+    find_package(OpenSSL COMPONENTS Crypto)
+    if(SQLite3_FOUND AND OpenSSL_FOUND)
+        add_library(kun_knowledge INTERFACE)
+        target_link_libraries(kun_knowledge INTERFACE SQLite::SQLite3 OpenSSL::Crypto)
+        set(KUN_KNOWLEDGE_AVAILABLE ON)
+    else()
+        message(WARNING
+            "KUN_BUILD_KNOWLEDGE=ON but SQLite3/OpenSSL not found "
+            "(SQLite3_FOUND=${SQLite3_FOUND} OpenSSL_FOUND=${OpenSSL_FOUND}); "
+            "skipping knowledge targets (test_the_chain, test_germline_library_cpp, "
+            "u4_link6, knowledge_transfer_demo). Core build continues.")
+    endif()
 endif()
 include(CheckCXXCompilerFlag)
 
@@ -73,7 +85,8 @@ find_library(NVRTC_LIB nvrtc
 file(GLOB TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp")
 foreach(TEST_SRC ${TEST_SOURCES})
     get_filename_component(TEST_NAME ${TEST_SRC} NAME_WE)
-    if(TEST_NAME STREQUAL "test_germline_library_cpp" AND NOT KUN_BUILD_KNOWLEDGE)
+    if((TEST_NAME STREQUAL "test_germline_library_cpp" OR TEST_NAME STREQUAL "test_the_chain")
+       AND NOT KUN_KNOWLEDGE_AVAILABLE)
         continue()
     endif()
     if(TEST_NAME STREQUAL "test_assert_canary")
@@ -112,7 +125,7 @@ foreach(TEST_SRC ${TEST_SOURCES})
     endif()
 endforeach()
 
-if(KUN_BUILD_KNOWLEDGE)
+if(KUN_KNOWLEDGE_AVAILABLE)
     if(TARGET test_the_chain)
         target_link_libraries(test_the_chain PRIVATE kun_knowledge)
     endif()
@@ -231,8 +244,10 @@ target_link_libraries(u4_ablation PRIVATE kun_cellular Threads::Threads m)
 add_executable(timing_discovery "${CMAKE_CURRENT_SOURCE_DIR}/tools/timing_discovery.cpp")
 target_link_libraries(timing_discovery PRIVATE kun_cellular Threads::Threads m)
 
-add_executable(u4_link6 "${CMAKE_CURRENT_SOURCE_DIR}/tools/u4_link6.cpp")
-target_link_libraries(u4_link6 PRIVATE kun_cellular kun_knowledge Threads::Threads m)
+if(KUN_KNOWLEDGE_AVAILABLE)
+    add_executable(u4_link6 "${CMAKE_CURRENT_SOURCE_DIR}/tools/u4_link6.cpp")
+    target_link_libraries(u4_link6 PRIVATE kun_cellular kun_knowledge Threads::Threads m)
+endif()
 
 add_executable(u4_task_level "${CMAKE_CURRENT_SOURCE_DIR}/tools/u4_task_level.cpp")
 target_link_libraries(u4_task_level PRIVATE kun_cellular Threads::Threads m)
