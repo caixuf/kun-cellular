@@ -1,0 +1,9 @@
+{
+  "experiment":"learnable teacher distillation",
+  "task":"rocket","teacher":"checkpoints/zoo_rocket_hover.bin",
+  "generated_at":"20261229",
+  "blocks":10,"cells":1000000,"active_cells":100000,"active_pct":10.000000,
+  "teacher_sr":0.840000,"champion_sr":0.845000,"agent_sr":0.835000,"delta":-0.010000,
+  "combiner":"mlp","combiner_topk":1,"mlp_hidden":32,
+  "gate":{"DISTILL":"PASS"}
+}

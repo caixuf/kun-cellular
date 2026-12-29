@@ -42,10 +42,10 @@
 
 ## 接手实测（2026-12-29，家里 WSL 真跑）
 
-- 构建：Release 全量构建 PASS（16 核）；本机无 sqlite3 头文件时 test_the_chain 编译失败（KUN_BUILD_KNOWLEDGE=OFF 未隔离该依赖，待修）。
+- 构建：Release 全量构建 PASS（16 核）；本机无 sqlite3 头文件时 test_the_chain 编译失败（第二批已修：缺 SQLite3/OpenSSL 时知识层 target 自动跳过，核心构建不拖垮，OFF 与默认 ON 两种配置均实测 configure+构建通过）。
 - CTest：111/111 PASS（串行复核延迟假红）。
 - 修复：`train_from_teacher`/`bench_block_bptt` 原误置 CUDA 条件块内，无 CUDA 机器编不出，已移出（纯 CPU 工具）。
-- 蒸馏小尺度（10 blocks×100k=1M，topk=1，active 10%，100 held-out ep，JSON 在 `runs/takeover-20261229/`）：cruise teacher 1.00→agent 1.00 PASS；thermal 1.00→0.95 PASS（旧 200M/1% 为 0.35 FAIL，active 比例是关键变量）；rocket 0.84→0.48 FAIL（旧 0.05，有进步未达标，非线性头仍欠）。
+- 蒸馏小尺度（10 blocks×100k=1M，topk=1，active 10%，100 held-out ep，JSON 在 `runs/takeover-20261229/`）：cruise teacher 1.00→agent 1.00 PASS；thermal 1.00→0.95 PASS（旧 200M/1% 为 0.35 FAIL，active 比例是关键变量）；rocket 线性 combiner 0.84→0.48 FAIL；第二批 MLP 非线性头（`--combiner mlp`，hidden 32）0.84→0.84 PASS，200 held-out ep 复核 agent 0.835 vs champion 0.845 PASS；thermal MLP 0.95 PASS 不回归。
 - S2-c BPTT 小尺度：100k cells block，active 1000（1%），tape 4.8MB，inactive grad 掩码后 0，PASS（`runs/takeover-20261229/s2c_bptt_100k.json`）；不宣称 1B。
 - ADAS 三档（仓内 JSON 重算，CTE 越小越好，16 场景）：原始 7W/9L、复现 5W/11L、tuned 9W/7L；≥12W/4L 未达，引用须注明档位。
 
